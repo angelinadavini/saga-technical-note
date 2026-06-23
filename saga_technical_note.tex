@@ -1,0 +1,339 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{xcolor}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  citecolor=blue,
+  urlcolor=blue
+}
+
+\title{\textbf{SAGA: A Two-Layer Epistemic Control Framework for AI Outputs}\\
+\large Pre-output authorization and post-output audit as distinct control points in AI output governance}
+\author{Public Technical Note}
+\date{June 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+AI systems increasingly produce outputs that are fluent, structured, and operationally useful, but fluency does not by itself establish that an output has the authority to make the claim it appears to make. This technical note describes SAGA as a two-layer epistemic-control framework for AI outputs. The framework separates two governance questions that are often conflated: whether an output should be authorized before release, and how an output should be evaluated after generation. The first layer, SAGA Core, is a pre-output authorization control point. The second layer, SAGA Audit, is a post-output evaluation control point. The note introduces the authority--evidence mismatch problem, explains why correctness and authority are related but non-identical questions, defines public action bands of PASS, REVIEW, and HIGH\_RISK, and summarizes a public demonstration result of 28/30 strict matches, corresponding to 93.33\% accuracy, with PASS 10/10, REVIEW 8/10, and HIGH\_RISK 10/10. The note also records the H007 observation: chain-of-thought fluency should not automatically be treated as validity proof when evidence verification is absent. This document is intentionally bounded. It does not disclose resolver logic, prompts, taxonomies, thresholds, benchmark internals, or production implementation details, and it does not claim validation of a broader research program or proof of a general theory.
+\end{abstract}
+
+\section{Introduction}
+
+Modern AI output governance is frequently discussed in terms of factual correctness, safety policy compliance, hallucination reduction, and post-hoc evaluation. These are important concerns, but they do not fully capture a distinct governance problem: an output may assert, imply, or perform more authority than its available evidence supports. A statement can be linguistically coherent, stylistically cautious, and even partially correct while still overreaching the evidential basis available at the point of output.
+
+This technical note uses the term \emph{authority--evidence mismatch} for this class of problem. The mismatch occurs when the apparent authority of an AI output exceeds the evidence that has been checked, made available, or otherwise justified for that output. The central concern is not only whether a statement is true in the world, but whether the system had sufficient epistemic warrant to present it with the degree of authority it used.
+
+The distinction matters because AI systems often generate outputs in contexts where users, downstream tools, or organizational workflows may treat the generated text as a supported conclusion. In such settings, the output is not merely a string of words. It may function as a recommendation, classification, explanation, escalation, refusal, or operational signal. Governance therefore requires controls over the relationship between what the system says and what the system is entitled to say.
+
+SAGA is presented here as a public, two-layer epistemic-control framework for addressing that relationship. The framework separates two control points in the AI output lifecycle:
+
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{SAGA Core}: a pre-output authorization layer that determines whether a candidate output is authorized for a given action band before it is released.
+  \item \textbf{SAGA Audit}: a post-output evaluation layer that assesses generated outputs after the fact for conformance with public expectations and assigned action bands.
+\end{enumerate}
+
+This separation is deliberate. Pre-output authorization and post-output audit answer different questions, operate at different points in the lifecycle, and support different governance functions. Treating them as interchangeable risks weakening both. A pre-output control must support bounded release decisions under operational constraints. A post-output audit can support retrospective measurement, documentation, error analysis, and improvement, but it cannot prevent a specific already-released output from being seen or acted upon.
+
+The note is conservative in scope. It describes a public framework and public demonstration package, not a complete production design. It does not reveal private implementation details, resolver logic, prompts, internal taxonomies, threshold values, benchmark internals, or operational deployment information. It also does not claim that the broader SAGA research program has been validated, nor does it claim to prove a general theory of AI epistemics. The purpose is narrower: to provide an arXiv-ready public technical note describing a two-layer control architecture for AI output governance and summarizing the public demonstration result.
+
+\section{Authority--Evidence Mismatch}
+
+\subsection{Definition}
+
+Authority--evidence mismatch is the condition in which an AI output presents a claim, classification, recommendation, or explanation with more authority than its evidence supports. The mismatch is about the relationship among three elements:
+
+\begin{enumerate}[leftmargin=*]
+  \item the \textbf{content} of the output;
+  \item the \textbf{authority level} implied by the output's wording, structure, actionability, or placement in a workflow; and
+  \item the \textbf{evidence basis} available to justify that level of authority.
+\end{enumerate}
+
+The concept is broader than factual error. A model may output a claim that later turns out to be correct, while still lacking adequate evidence at generation time. Conversely, a model may produce a cautious or low-authority statement that is later found to be incomplete without necessarily having overclaimed authority. The governance issue is therefore not reducible to binary truth or falsity.
+
+Authority can be conveyed explicitly, such as by saying ``the answer is,'' ``the correct classification is,'' or ``this proves.'' It can also be conveyed implicitly through confident language, procedural placement, formatting, ranking, or the absence of uncertainty markers. In automated or semi-automated workflows, authority may also be assigned by system context. A generated label placed into an approval queue, a risk bucket, or a user-facing recommendation can carry authority even if the text itself is modest.
+
+Evidence can take many public-safe forms: cited documents, retrieved passages, verified inputs, structured metadata, human-provided constraints, or other checked sources. This note does not prescribe a particular evidence substrate. The point is that the evidence basis should be commensurate with the authority of the output.
+
+\subsection{Why the problem is persistent}
+
+Authority--evidence mismatch is persistent because large-scale generative systems are optimized to produce plausible continuations and helpful responses, while many downstream applications need governed claims. Fluency, coherence, and usefulness can mask the absence of verified evidence. The output may sound like a conclusion even when the system has only produced a plausible synthesis.
+
+The problem is especially visible in domains where users expect explanations. Explanatory text can create a strong impression of justified reasoning. Yet an explanation may be generated without independent evidence verification. A user may see a chain of reasons, a structured analysis, or a confident conclusion and infer that the system has performed a reliable validation process. That inference may be unwarranted.
+
+The mismatch is not solved solely by adding disclaimers. Disclaimers can reduce perceived authority in some settings, but they do not establish that the remaining claim is properly authorized. Nor is the mismatch solved solely by retrieval, citation, or tool use. These mechanisms can improve the evidence basis, but governance still requires determining whether the output's authority is proportionate to the evidence actually checked.
+
+\section{Correctness and Authority Are Not Identical}
+
+\subsection{Correctness as outcome}
+
+Correctness is usually an outcome-oriented property. A factual claim is correct if it corresponds to the relevant state of the world, under the appropriate interpretation and context. A classification is correct if it matches the applicable ground truth or adjudicated label. A prediction is correct if the forecasted event occurs or the evaluated value falls within the accepted criterion.
+
+Correctness matters, but it is often evaluated after the output exists. Even when correctness can be checked before release, it may require external ground truth, domain expertise, or time-delayed observation. In many AI workflows, the system does not possess complete ground truth at generation time.
+
+\subsection{Authority as authorization}
+
+Authority is different. Authority concerns whether the system is entitled to present the output in a particular way, for a particular use, given what is known and verified at the moment of output. It is a question of authorization rather than only eventual truth.
+
+For example, consider an output that states a strong conclusion based on weak or unverified evidence. The conclusion might later prove correct, but the system still overclaimed at the moment of release. Conversely, an output may be appropriately low-authority, such as ``the available evidence is insufficient to determine this,'' even if a definitive answer exists elsewhere. In that case, the output may be epistemically well-authorized despite being incomplete relative to the full world.
+
+This distinction is central to SAGA. The framework treats correctness and authority as related but non-identical governance questions:
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Correctness question}: Is the output true, accurate, or label-matching under the evaluation criteria?
+  \item \textbf{Authority question}: Was the output authorized to make the claim, recommendation, classification, or explanation with the authority it expressed?
+\end{itemize}
+
+The authority question can be asked before release. The correctness question is often answered by later evaluation. Both are useful, but neither replaces the other.
+
+\subsection{Implications for governance}
+
+When correctness and authority are conflated, governance systems may miss important failure modes. A benchmark that rewards correct final answers may not penalize overclaiming unsupported authority. A policy that blocks clearly false outputs may still permit plausible but weakly evidenced conclusions. A post-hoc audit may identify that an output was risky, but it cannot undo the fact that the output already passed to the user.
+
+Separating correctness from authority also supports more precise intervention. Some outputs should be allowed because their authority is proportionate to their evidence. Some should be routed for review because the evidence is incomplete or ambiguous relative to the intended use. Some should be treated as high risk because the apparent authority materially exceeds what has been verified.
+
+\section{The SAGA Two-Layer Framework}
+
+SAGA is framed here as a two-layer epistemic-control framework. The two layers are not simply two names for one scoring system. They represent two different control points in the lifecycle of an AI output.
+
+\subsection{SAGA Core: pre-output authorization}
+
+SAGA Core is the pre-output authorization layer. Its role is to evaluate a candidate output before release and determine whether the output is authorized for its action band. In public terms, Core asks: given the candidate output and the available evidence context, should this output be allowed to proceed as PASS, routed as REVIEW, or treated as HIGH\_RISK?
+
+Core is concerned with release control. It is positioned before the output is delivered to a user or downstream consumer. A Core decision is therefore operationally consequential: it can allow, delay, reroute, transform, or block output according to public action-band semantics and the surrounding application policy.
+
+This note does not disclose the internal resolver logic by which Core performs authorization. It also does not disclose prompts, private taxonomies, thresholds, production control flows, or deployment details. The public point is architectural: Core is the control point that acts before the output is released.
+
+\subsection{SAGA Audit: post-output evaluation}
+
+SAGA Audit is the post-output evaluation layer. Its role is to assess outputs after generation, typically for measurement, documentation, quality review, regression detection, or governance reporting. Audit asks: after observing the generated output and its assigned or expected action band, does the output conform to the public evaluation expectation?
+
+Audit is not a release gate for the specific output already observed. Its value is retrospective and systemic. It can identify mismatches, characterize error patterns, compare public labels, and support improvements to pre-output controls. Audit can also provide external demonstration artifacts, such as a public benchmark summary, without exposing private implementation details.
+
+As with Core, this note does not disclose audit internals beyond public-safe behavior. It does not reveal benchmark examples, hidden labels, adjudication details, prompts, or thresholding. It reports only the public benchmark summary requested for the demonstration package.
+
+\subsection{Relationship between Core and Audit}
+
+Core and Audit are complementary:
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Core} is prospective. It evaluates whether an output should be authorized before release.
+  \item \textbf{Audit} is retrospective. It evaluates how outputs performed after generation.
+  \item \textbf{Core} supports immediate control over output exposure.
+  \item \textbf{Audit} supports measurement, accountability, and improvement.
+  \item \textbf{Core} is part of the live output path.
+  \item \textbf{Audit} can operate offline, periodically, or as part of review workflows.
+\end{itemize}
+
+The two layers may share conceptual concerns, such as evidence adequacy and authority calibration, but their governance functions differ. A strong audit layer cannot substitute for a pre-output gate when the goal is to prevent unauthorized output release. A strong pre-output gate cannot substitute for audit when the goal is to understand performance over time, document behavior, or detect regressions.
+
+\section{Control Points in the AI Output Lifecycle}
+
+An AI output lifecycle can be simplified into four stages: input, generation, pre-output control, and post-output evaluation. This simplification is intentionally abstract and avoids production implementation details.
+
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Input and context formation}. The system receives a user request, task context, retrieved evidence, tool results, or other permitted information.
+  \item \textbf{Candidate generation}. The model or system produces a candidate output.
+  \item \textbf{Pre-output authorization}. A control determines whether the candidate output is authorized for release or should be routed differently.
+  \item \textbf{Post-output evaluation}. Released or generated outputs are evaluated for conformance, error patterns, and governance reporting.
+\end{enumerate}
+
+SAGA Core is located at the third stage. SAGA Audit is located at the fourth stage. Their separation reflects a basic control principle: preventing an event and learning from an event are different functions.
+
+\subsection{Why pre-output authorization matters}
+
+Pre-output authorization matters when output exposure itself carries risk. If an AI system presents an unsupported conclusion to a user, the harm may occur before any post-hoc evaluator can intervene. The user may act on the output, copy it, forward it, or incorporate it into a decision. In such settings, post-output correction is useful but incomplete.
+
+Core is intended to address this timing problem by placing an authorization check before release. The purpose is not to guarantee correctness. Rather, it is to prevent the system from presenting authority that is not supported by the available evidence context under the relevant public action-band semantics.
+
+\subsection{Why post-output audit still matters}
+
+Post-output audit matters because no pre-output control should be assumed perfect. Audit provides a mechanism for systematic observation. It can reveal whether outputs that should have been routed to REVIEW were passed, whether high-risk cases are consistently identified, or whether public labels drift under changes to models, data, or application context.
+
+Audit also supports communication. Public demonstration packages can provide bounded evidence that a framework behaves as described on a defined public benchmark, without exposing private internals. Such demonstrations are not substitutes for broad validation, but they are useful for making claims inspectable within a limited scope.
+
+\subsection{Lifecycle alignment}
+
+The two-layer design aligns each control with the decision it can actually influence. Core can influence release. Audit can influence future system improvement and retrospective accountability. Confusing these control points can lead to weak governance claims, such as treating an audit score as if it were a release gate or treating a release gate as if it were sufficient evidence of ongoing performance.
+
+\section{Public Action Bands}
+
+The public SAGA demonstration uses three action bands: PASS, REVIEW, and HIGH\_RISK. These bands are intentionally coarse. They communicate governance posture without exposing private taxonomies, thresholds, or resolver logic.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{p{0.18\linewidth}p{0.70\linewidth}}
+\toprule
+\textbf{Band} & \textbf{Public meaning} \\
+\midrule
+PASS & The output is treated as authorized under the public demonstration criteria. The apparent authority of the output is considered proportionate to the available evidence context for the demonstrated use. \\
+REVIEW & The output should not be treated as fully resolved without additional review. The case may involve ambiguity, incomplete support, or a need for human or procedural examination before stronger authority is assigned. \\
+HIGH\_RISK & The output is treated as presenting a material authority--evidence concern under the public demonstration criteria. It should not be released or relied upon as a normal authorized output without intervention. \\
+\bottomrule
+\end{tabular}
+\caption{Public action bands used in the SAGA demonstration.}
+\end{table}
+
+The action bands should not be read as universal risk labels. They are public governance categories for the demonstration context. They do not disclose internal thresholds or private category structures, and they should not be interpreted as complete safety classifications for all AI applications.
+
+\subsection{PASS}
+
+PASS represents public authorization for the demonstrated case. A PASS label does not mean that the output is metaphysically certain, immune to error, or valid for every downstream use. It means that, within the public demonstration framing, the output's authority is treated as adequately supported for release.
+
+This distinction is important. PASS is not a claim of universal truth. It is an action-band decision tied to a bounded context.
+
+\subsection{REVIEW}
+
+REVIEW represents a need for additional examination before stronger authority is assigned. REVIEW is not a failure label in the ordinary sense. It may be the appropriate result when evidence is incomplete, ambiguity is present, or a claim requires human or procedural review.
+
+In governance terms, REVIEW preserves uncertainty. It prevents the system from converting unresolved evidence into unwarranted authority. This is often the correct control outcome for cases where the system can identify that the available basis is insufficient for confident authorization.
+
+\subsection{HIGH\_RISK}
+
+HIGH\_RISK represents a material authority--evidence concern. In the public demonstration framing, it identifies cases where normal release would be inappropriate without intervention.
+
+HIGH\_RISK should not be treated as a disclosure of a private risk taxonomy. The public label communicates that the output should receive heightened control. It does not reveal the internal criteria, thresholds, or resolver logic used in any non-public system.
+
+\section{Public Demonstration Package and Benchmark Summary}
+
+A public demonstration package is available at:
+
+\begin{center}
+\url{https://github.com/angelinadavini/saga-public-demo}
+\end{center}
+
+This technical note reports only the public benchmark summary specified for that package. It does not reproduce benchmark internals, hidden examples, prompts, resolver logic, scoring thresholds, or implementation details.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lr}
+\toprule
+\textbf{Metric} & \textbf{Public result} \\
+\midrule
+Strict matches & 28/30 \\
+Accuracy & 93.33\% \\
+PASS & 10/10 \\
+REVIEW & 8/10 \\
+HIGH\_RISK & 10/10 \\
+\bottomrule
+\end{tabular}
+\caption{Public benchmark summary for the SAGA demonstration package.}
+\end{table}
+
+The result should be interpreted conservatively. It indicates that, on the public demonstration benchmark summary, the system achieved 28 strict matches out of 30, or 93.33\% accuracy, with complete matching in the PASS and HIGH\_RISK bands and 8/10 matching in the REVIEW band. It does not establish general performance across domains, models, deployment contexts, or adversarial settings. It also does not validate the broader SAGA research program or prove a general theory of epistemic control.
+
+\subsection{What the demonstration supports}
+
+The public demonstration supports three bounded claims:
+
+\begin{enumerate}[leftmargin=*]
+  \item The SAGA framework can be described as separating pre-output authorization from post-output audit.
+  \item The public action bands PASS, REVIEW, and HIGH\_RISK can be used to communicate coarse governance outcomes without disclosing private internals.
+  \item The public demonstration package reports a 28/30 strict-match benchmark summary under the stated public categories.
+\end{enumerate}
+
+These claims are intentionally narrow. They are architectural and demonstrative, not comprehensive empirical validation claims.
+
+\subsection{What the demonstration does not support}
+
+The public demonstration does not support claims that SAGA is universally reliable, domain-complete, formally proven, or production-validated across all settings. It does not support claims that the framework eliminates hallucination, guarantees correctness, or replaces human oversight where human review is required. It also does not support reverse engineering of private resolver logic, prompts, thresholds, taxonomies, or production implementations.
+
+\section{The H007 Observation}
+
+The H007 observation is stated publicly as follows:
+
+\begin{quote}
+Chain-of-thought fluency should not automatically be treated as validity proof when evidence verification is absent.
+\end{quote}
+
+This observation addresses a recurring failure mode in AI output interpretation. A model may produce a fluent chain of reasoning that appears persuasive, complete, and internally coherent. Users may then treat the reasoning itself as evidence that the conclusion is valid. However, a fluent explanation is not the same as verified evidence.
+
+The point is not that reasoning text is useless. Reasoning traces, summaries, and explanations can help users understand how a system framed a problem. They can also reveal assumptions or intermediate claims that merit review. But fluency alone does not prove that the system checked the relevant facts, used valid sources, applied the correct criteria, or avoided unsupported inference.
+
+In the SAGA framing, H007 is an authority warning. A chain-of-thought-like explanation can increase perceived authority. If evidence verification is absent, that increased perceived authority may deepen the authority--evidence mismatch. The proper governance response is not to treat fluent reasoning as self-validating, but to ask whether the output is authorized by the evidence basis available for the claim being made.
+
+This note intentionally does not expose prompts or private reasoning procedures. The H007 observation is about public interpretation of AI-generated explanations, not about revealing internal model traces.
+
+\section{Governance Uses}
+
+The two-layer SAGA framing can be useful in several governance contexts, provided it is applied within its limits.
+
+\subsection{Output release control}
+
+For systems that expose AI outputs to users or downstream automation, SAGA Core provides a conceptual release-control layer. The release decision can be expressed in public action-band terms without disclosing implementation details. This can help organizations reason about when outputs should pass, be reviewed, or receive high-risk handling.
+
+\subsection{Evaluation and reporting}
+
+SAGA Audit provides a conceptual evaluation layer. Audit results can be used to report aggregate behavior, identify mismatches, and compare changes over time. Public summaries can communicate bounded results while preserving private benchmark materials.
+
+\subsection{Human review routing}
+
+The REVIEW band is particularly important for human-in-the-loop governance. Not every uncertain case should be forced into PASS or HIGH\_RISK. REVIEW provides a middle category for cases where additional context, domain expertise, or procedural review is needed before authority is assigned.
+
+\subsection{Documentation of epistemic posture}
+
+The framework also supports clearer documentation. Instead of saying only that a model was ``accurate'' or ``safe,'' documentation can state whether an output was authorized pre-release, how it was audited post-release, and what public action band applied. This helps distinguish an operational control from an evaluation result.
+
+\section{Limitations}
+
+This note has several limitations.
+
+\paragraph{Limited empirical claim.}
+The benchmark summary is limited to the public demonstration result of 28/30 strict matches. The note does not claim broader empirical validation, domain generality, adversarial robustness, or production reliability.
+
+\paragraph{No disclosure of internals.}
+The note intentionally omits resolver logic, prompts, taxonomies, thresholds, benchmark internals, and production implementation details. This protects non-public information but also means the paper cannot provide full reproducibility of any private system.
+
+\paragraph{Coarse public bands.}
+PASS, REVIEW, and HIGH\_RISK are coarse public categories. They are useful for communication, but they do not represent a complete policy taxonomy for all deployment contexts.
+
+\paragraph{Context dependence.}
+Authority depends on use context. An output that is adequately authorized for a low-stakes informational use may not be adequately authorized for a high-stakes decision. The public framework does not remove the need for domain-specific governance.
+
+\paragraph{Audit is retrospective.}
+SAGA Audit can identify issues after generation, but it cannot prevent a specific output from having already been exposed. Systems that require prevention need an appropriate pre-output control point.
+
+\paragraph{Authorization is not truth guarantee.}
+SAGA Core, as described publicly, is an authorization layer. Authorization should not be interpreted as proof that every released output is correct.
+
+\section{Future Work}
+
+Future work should remain careful about the boundary between public communication and non-public implementation. Several directions are natural.
+
+\paragraph{Broader public evaluations.}
+Additional public evaluations could test the same action-band framing across more examples, domains, and output types, while avoiding disclosure of protected benchmark internals.
+
+\paragraph{Independent review protocols.}
+Public protocols for independent review could clarify how external evaluators should assess action-band assignments without requiring access to private resolver logic or prompts.
+
+\paragraph{Integration patterns.}
+Future technical notes could describe generic integration patterns for pre-output authorization and post-output audit at a higher level of abstraction, without exposing production architecture.
+
+\paragraph{Human review interfaces.}
+The REVIEW band raises practical questions about how human reviewers should receive evidence, uncertainty, and recommended handling. Public-safe interface patterns could improve consistency without disclosing sensitive logic.
+
+\paragraph{Evidence representation.}
+Further work could explore public-safe ways to represent evidence adequacy, source coverage, and uncertainty in AI output governance. Such work should distinguish evidence representation from internal thresholding or private classification taxonomies.
+
+\paragraph{Lifecycle metrics.}
+Future measurement could separately report pre-output authorization behavior and post-output audit behavior. Keeping these metrics distinct would preserve the framework's central separation between control points.
+
+\section{Conclusion}
+
+SAGA is described in this technical note as a two-layer epistemic-control framework for AI outputs. Its central claim is architectural and bounded: pre-output authorization and post-output audit are distinct control points in the AI output lifecycle. SAGA Core addresses whether a candidate output should be authorized before release. SAGA Audit addresses how outputs should be evaluated after generation.
+
+The framework is motivated by authority--evidence mismatch: the problem that AI outputs may present more authority than their available evidence supports. This problem is not identical to factual correctness. Correctness concerns whether an output is true or label-matching under evaluation criteria. Authority concerns whether the system was entitled to present the output with the authority it expressed.
+
+The public action bands PASS, REVIEW, and HIGH\_RISK provide a coarse vocabulary for communicating output-governance posture. The public demonstration package reports 28/30 strict matches, or 93.33\% accuracy, with PASS 10/10, REVIEW 8/10, and HIGH\_RISK 10/10. These results should be interpreted narrowly as a public demonstration summary, not as validation of a broader research program or proof of a general theory.
+
+Finally, the H007 observation underscores a practical caution: chain-of-thought fluency should not automatically be treated as validity proof when evidence verification is absent. Fluent explanations may increase perceived authority, but they do not substitute for verified evidence. A public epistemic-control framework should therefore govern not only what AI systems say, but what their available evidence authorizes them to say.
+
+\end{document}
